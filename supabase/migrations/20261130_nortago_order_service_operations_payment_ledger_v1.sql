@@ -50,13 +50,13 @@ create table if not exists public.nortago_order_payment_entries (
   reference text,
   status text not null default 'PENDING' check (status in ('PENDING','VERIFIED','REJECTED')),
   submitted_by uuid not null,
-  verified_by uuid,
-  verified_at timestamptz,
+  reviewed_by uuid,
+  reviewed_at timestamptz,
   verification_note text,
   created_at timestamptz not null default now(),
   check (
-    (status='VERIFIED' and verified_by is not null and verified_at is not null)
-    or (status<>'VERIFIED' and verified_by is null and verified_at is null)
+    (status='PENDING' and reviewed_by is null and reviewed_at is null)
+    or (status in ('VERIFIED','REJECTED') and reviewed_by is not null and reviewed_at is not null)
   )
 );
 create index if not exists nortago_order_payment_entries_order_created_idx
@@ -229,8 +229,7 @@ begin
   end if;
   if v_entry.status<>'PENDING' then raise exception 'NORTAGO_PAYMENT_ENTRY_ALREADY_DECIDED'; end if;
   update public.nortago_order_payment_entries set status=p_decision,
-    verified_by=case when p_decision='VERIFIED' then v_actor else null end,
-    verified_at=case when p_decision='VERIFIED' then now() else null end,
+    reviewed_by=v_actor, reviewed_at=now(),
     verification_note=nullif(trim(p_note),'')
   where id=v_entry.id;
   select total into v_total from public.otc_orders where id=v_entry.order_id for update;
