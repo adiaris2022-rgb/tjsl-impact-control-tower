@@ -35,6 +35,8 @@ type ReceiptData = {
     outlet_name: string;
   };
   items: Array<{ product_name_snapshot: string; unit_price: number; quantity: number; line_total: number }>;
+  payment_summary?: { verified_total: number; pending_total: number; remaining_due: number };
+  service_jobs?: Array<{ service_name: string; quantity: number; status: string; scheduled_at: string | null; due_at: string | null; completion_note: string | null }>;
 };
 
 function Receipt() {
@@ -109,8 +111,30 @@ function Receipt() {
         {order.fulfillment_type === "DELIVERY" ? <div className="info-box">Biaya antar belum dihitung dan tidak termasuk total pesanan ini. Konfirmasikan ongkir dengan penjual sebelum pembayaran atau pesanan diproses.</div> : null}
         <div className="total-line"><span>Tagihan awal</span><strong>Rp {money(order.payment_amount_due ?? order.total)}</strong></div>
         {(order.payment_balance_due ?? 0) > 0 ? <div className="total-line"><span>Sisa tagihan</span><strong>Rp {money(order.payment_balance_due)}</strong></div> : null}
+        {receipt.payment_summary ? (
+          <div className="info-box">
+            <b>Rekap pembayaran terverifikasi</b>
+            <div>Sudah diterima dan diverifikasi: Rp {money(receipt.payment_summary.verified_total)}</div>
+            <div>Menunggu verifikasi: Rp {money(receipt.payment_summary.pending_total)}</div>
+            <div>Sisa yang belum terverifikasi: Rp {money(receipt.payment_summary.remaining_due)}</div>
+          </div>
+        ) : null}
         {order.payment_option === "DP" ? (
-          <p className="muted">Tagihan awal dan sisa tagihan adalah ringkasan kewajiban pembayaran. Penerimaan DP dan pelunasan tetap perlu dikonfirmasi langsung dengan penjual.</p>
+          <p className="muted">Catatan pembayaran baru dianggap diterima setelah diverifikasi oleh penjual. Rekap ini hanya menghitung pembayaran yang sudah diverifikasi.</p>
+        ) : null}
+        {receipt.service_jobs?.length ? (
+          <div className="receipt-items">
+            <h3>Status pengerjaan jasa</h3>
+            {receipt.service_jobs.map((job,index)=>(
+              <div className="cart-line" key={index}>
+                <span><b>{job.service_name} × {job.quantity}</b><small style={{display:"block"}}>{job.status.replaceAll("_"," ")}</small>
+                  {job.scheduled_at ? <small style={{display:"block"}}>Jadwal: {new Date(job.scheduled_at).toLocaleString("id-ID")}</small> : null}
+                  {job.due_at ? <small style={{display:"block"}}>Estimasi selesai: {new Date(job.due_at).toLocaleString("id-ID")}</small> : null}
+                  {job.completion_note ? <small style={{display:"block"}}>{job.completion_note}</small> : null}
+                </span>
+              </div>
+            ))}
+          </div>
         ) : null}
         {order.pickup_code ? <div className="info-box">Pickup Pass: <b>{order.pickup_code}</b></div> : null}
         <p className="muted">Receipt diakses menggunakan tautan privat khusus pesanan ini.</p>
