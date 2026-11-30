@@ -241,6 +241,18 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_service_payment_terms_smoke.sql
+      - name: Apply service work operations and verified payment ledger
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261130_nortago_order_service_operations_payment_ledger_v1.sql
+      - name: Replay service work operations and verified payment ledger (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261130_nortago_order_service_operations_payment_ledger_v1.sql
+      - name: Run service work operations and verified payment ledger smoke checks
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_service_operations_payment_ledger_smoke.sql
       - name: Apply least-privilege public catalog table grants
         env:
           PGPASSWORD: postgres
