@@ -90,6 +90,18 @@ begin
   end if;
 
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  v_payment:=public.nortago_submit_order_payment(v_order_id,1000,'OTHER','TEST-REJECT-001');
+  v_entry_id:=(v_payment->>'payment_entry_id')::uuid;
+  v_verify:=public.nortago_verify_order_payment(v_entry_id,'REJECTED','Reference could not be confirmed');
+  if (select status from public.nortago_order_payment_entries where id=v_entry_id)<>'REJECTED'
+     or (select reviewed_by from public.nortago_order_payment_entries where id=v_entry_id)<>v_owner
+     or (select reviewed_at from public.nortago_order_payment_entries where id=v_entry_id) is null
+     or v_verify->>'payment_status'<>'PENDING'
+     or (v_verify->>'verified_total')::numeric<>0 then
+    raise exception 'REJECTED_PAYMENT_REVIEW_AUDIT_INVALID';
+  end if;
+  v_payment:=public.nortago_submit_order_payment(v_order_id,30000,'BANK_TRANSFER','TEST-DP-001');
+  v_entry_id:=(v_payment->>'payment_entry_id')::uuid;
   v_verify:=public.nortago_verify_order_payment(v_entry_id,'VERIFIED','DP received and checked');
   if v_verify->>'payment_status'<>'PENDING' or (v_verify->>'verified_total')::numeric<>30000 then
     raise exception 'PARTIAL_DP_MUST_REMAIN_PENDING';
