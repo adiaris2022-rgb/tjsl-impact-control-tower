@@ -15,6 +15,7 @@ declare
   v_job public.nortago_service_jobs%rowtype;
   v_payment jsonb;
   v_verify jsonb;
+  v_receipt jsonb;
   v_order_id uuid;
   v_job_id uuid;
   v_entry_id uuid;
