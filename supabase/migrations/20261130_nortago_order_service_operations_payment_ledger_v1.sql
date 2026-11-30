@@ -298,3 +298,46 @@ as $$
 $$;
 revoke all on function public.nortago_get_customer_receipt(uuid) from public;
 grant execute on function public.nortago_get_customer_receipt(uuid) to anon,authenticated;
+
+create or replace function public.nortago_update_service_job_details(
+  p_service_job_id uuid,
+  p_assigned_to uuid default null,
+  p_scheduled_at timestamptz default null,
+  p_due_at timestamptz default null
+) returns jsonb language plpgsql security definer
+set search_path=pg_catalog,public,pg_temp
+as $$
+declare
+  v_job public.nortago_service_jobs%rowtype;
+  v_actor uuid:=auth.uid();
+begin
+  if v_actor is null then raise exception 'NORTAGO_SERVICE_AUTH_REQUIRED'; end if;
+  select * into v_job from public.nortago_service_jobs where id=p_service_job_id for update;
+  if not found then raise exception 'NORTAGO_SERVICE_JOB_NOT_FOUND'; end if;
+  if not public.has_business_role(v_job.business_id,array['OWNER','PROGRAM_MANAGER','PARTNER','STAFF']::text[]) then
+    raise exception 'NORTAGO_SERVICE_FORBIDDEN';
+  end if;
+  if p_assigned_to is not null and not exists(
+    select 1 from public.business_users bu
+    where bu.business_id=v_job.business_id and bu.user_id=p_assigned_to
+      and bu.role in ('OWNER','PROGRAM_MANAGER','PARTNER','STAFF')
+  ) then raise exception 'NORTAGO_SERVICE_ASSIGNEE_NOT_MEMBER'; end if;
+  if p_scheduled_at is not null and p_due_at is not null and p_due_at<p_scheduled_at then
+    raise exception 'NORTAGO_SERVICE_DUE_BEFORE_SCHEDULE';
+  end if;
+  update public.nortago_service_jobs set
+    assigned_to=coalesce(p_assigned_to,assigned_to),
+    scheduled_at=coalesce(p_scheduled_at,scheduled_at),
+    due_at=coalesce(p_due_at,due_at),
+    updated_at=now()
+  where id=v_job.id;
+  insert into public.nortago_service_job_audit(service_job_id,order_id,business_id,actor_user_id,from_status,to_status,note)
+  values(v_job.id,v_job.order_id,v_job.business_id,v_actor,v_job.status,v_job.status,'SERVICE_DETAILS_UPDATED');
+  return jsonb_build_object('service_job_id',v_job.id,'status',v_job.status,
+    'assigned_to',coalesce(p_assigned_to,v_job.assigned_to),
+    'scheduled_at',coalesce(p_scheduled_at,v_job.scheduled_at),
+    'due_at',coalesce(p_due_at,v_job.due_at));
+end;
+$$;
+revoke all on function public.nortago_update_service_job_details(uuid,uuid,timestamptz,timestamptz) from public,anon;
+grant execute on function public.nortago_update_service_job_details(uuid,uuid,timestamptz,timestamptz) to authenticated;
