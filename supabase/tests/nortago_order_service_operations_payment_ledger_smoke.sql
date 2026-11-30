@@ -39,6 +39,13 @@ begin
   select * into v_job from public.nortago_service_jobs where order_id=v_order_id;
   if not found or v_job.status<>'REQUESTED' then raise exception 'SERVICE_JOB_NOT_AUTO_CREATED'; end if;
   v_job_id:=v_job.id;
+  v_payment:=public.nortago_get_customer_receipt((v_order->>'receipt_token')::uuid);
+  if jsonb_array_length(v_payment->'service_jobs')<>1
+     or v_payment->'service_jobs'->0->>'status'<>'REQUESTED'
+     or (v_payment->'payment_summary'->>'verified_total')::numeric<>0
+     or (v_payment->'payment_summary'->>'remaining_due')::numeric<>100000 then
+    raise exception 'CUSTOMER_RECEIPT_SERVICE_OR_PAYMENT_SUMMARY_INVALID';
+  end if;
   if (select count(*) from public.nortago_service_job_audit where service_job_id=v_job_id)<>1 then
     raise exception 'SERVICE_JOB_INITIAL_AUDIT_MISSING';
   end if;
@@ -86,6 +93,11 @@ begin
   end if;
   if (select payment_status from public.otc_orders where id=v_order_id)<>'PAID' then
     raise exception 'ORDER_PAYMENT_STATUS_NOT_RECONCILED';
+  end if;
+  v_receipt:=public.nortago_get_customer_receipt((v_order->>'receipt_token')::uuid);
+  if (v_receipt->'payment_summary'->>'verified_total')::numeric<>100000
+     or (v_receipt->'payment_summary'->>'remaining_due')::numeric<>0 then
+    raise exception 'CUSTOMER_RECEIPT_VERIFIED_PAYMENT_SUMMARY_INVALID';
   end if;
   if (select status from public.otc_orders where id=v_order_id)<>'NEW' then
     raise exception 'PAYMENT_LEDGER_MUST_NOT_MUTATE_FULFILLMENT_STATUS';
