@@ -39,6 +39,14 @@ begin
   select * into v_job from public.nortago_service_jobs where order_id=v_order_id;
   if not found or v_job.status<>'REQUESTED' then raise exception 'SERVICE_JOB_NOT_AUTO_CREATED'; end if;
   v_job_id:=v_job.id;
+  perform public.nortago_update_service_job_details(
+    v_job_id,v_staff,now()+interval '1 day',now()+interval '2 days'
+  );
+  if not exists(select 1 from public.nortago_service_jobs
+    where id=v_job_id and assigned_to=v_staff
+      and scheduled_at is not null and due_at>scheduled_at) then
+    raise exception 'SERVICE_JOB_ASSIGNMENT_OR_SCHEDULE_NOT_SAVED';
+  end if;
   v_payment:=public.nortago_get_customer_receipt((v_order->>'receipt_token')::uuid);
   if jsonb_array_length(v_payment->'service_jobs')<>1
      or v_payment->'service_jobs'->0->>'status'<>'REQUESTED'
@@ -46,8 +54,8 @@ begin
      or (v_payment->'payment_summary'->>'remaining_due')::numeric<>100000 then
     raise exception 'CUSTOMER_RECEIPT_SERVICE_OR_PAYMENT_SUMMARY_INVALID';
   end if;
-  if (select count(*) from public.nortago_service_job_audit where service_job_id=v_job_id)<>1 then
-    raise exception 'SERVICE_JOB_INITIAL_AUDIT_MISSING';
+  if (select count(*) from public.nortago_service_job_audit where service_job_id=v_job_id)<>2 then
+    raise exception 'SERVICE_JOB_INITIAL_AND_DETAILS_AUDIT_MISSING';
   end if;
 
   -- Staff may progress work but cannot verify collected money.
@@ -61,7 +69,7 @@ begin
   if (select status from public.nortago_service_jobs where id=v_job_id)<>'DELIVERED' then
     raise exception 'SERVICE_JOB_FINAL_STATUS_INVALID';
   end if;
-  if (select count(*) from public.nortago_service_job_audit where service_job_id=v_job_id)<>7 then
+  if (select count(*) from public.nortago_service_job_audit where service_job_id=v_job_id)<>8 then
     raise exception 'SERVICE_JOB_AUDIT_TRANSITIONS_MISSING';
   end if;
 
