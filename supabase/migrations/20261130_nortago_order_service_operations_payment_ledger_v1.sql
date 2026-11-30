@@ -196,7 +196,7 @@ begin
   if not found then raise exception 'NORTAGO_PAYMENT_ORDER_NOT_FOUND'; end if;
   if not public.has_business_role(v_order.business_id,array['OWNER','PROGRAM_MANAGER','PARTNER','STAFF']::text[]) then raise exception 'NORTAGO_PAYMENT_FORBIDDEN'; end if;
   select coalesce(sum(amount),0) into v_verified from public.nortago_order_payment_entries
-    where order_id=p_order_id and status='VERIFIED';
+    where order_id=p_order_id and status in ('PENDING','VERIFIED');
   if v_verified+p_amount>v_order.total then raise exception 'NORTAGO_PAYMENT_EXCEEDS_ORDER_TOTAL'; end if;
   insert into public.nortago_order_payment_entries(order_id,business_id,outlet_id,amount,method,reference,submitted_by)
   values(v_order.id,v_order.business_id,v_order.outlet_id,p_amount,p_method,nullif(trim(p_reference),''),v_actor)
@@ -236,6 +236,9 @@ begin
   select total into v_total from public.otc_orders where id=v_entry.order_id for update;
   select coalesce(sum(amount),0) into v_verified from public.nortago_order_payment_entries
     where order_id=v_entry.order_id and status='VERIFIED';
+  if p_decision='VERIFIED' and v_verified>v_total then
+    raise exception 'NORTAGO_PAYMENT_EXCEEDS_ORDER_TOTAL';
+  end if;
   v_new_status:=case when v_verified>=v_total then 'PAID' else 'PENDING' end;
   update public.otc_orders set payment_status=v_new_status,updated_at=now()
     where id=v_entry.order_id;
