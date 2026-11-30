@@ -251,3 +251,50 @@ grant execute on function public.nortago_verify_order_payment(uuid,text,text) to
 
 comment on table public.nortago_service_jobs is 'Operational work tracking for SERVICE order lines; independent from order fulfillment and payment.';
 comment on table public.nortago_order_payment_entries is 'Append-oriented payment collection records; PENDING entries are not cash received and only verified entries affect otc_orders.payment_status.';
+
+-- Customer receipt exposes aggregate collection state and service progress only;
+-- it never exposes payment references, staff IDs, or internal verification notes.
+create or replace function public.nortago_get_customer_receipt(p_receipt_token uuid)
+returns jsonb language sql security definer
+set search_path=pg_catalog,public,pg_temp
+as $$
+  select jsonb_build_object(
+    'order',jsonb_build_object(
+      'order_no',o.order_no,'customer_name',o.customer_name,
+      'fulfillment_type',o.fulfillment_type,'status',o.status,
+      'payment_status',o.payment_status,'payment_method',o.payment_method,
+      'payment_option',o.payment_option,'payment_amount_due',o.payment_amount_due,
+      'payment_balance_due',o.payment_balance_due,'scheduled_at',o.scheduled_at,
+      'subtotal',o.subtotal,'delivery_fee',o.delivery_fee,'discount',o.discount,
+      'total',o.total,'pickup_code',o.pickup_code,'created_at',o.created_at,
+      'outlet_name',outlet.name
+    ),
+    'items',coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'product_name_snapshot',i.product_name_snapshot,'unit_price',i.unit_price,
+        'quantity',i.quantity,'line_total',i.line_total
+      ) order by i.id) from public.otc_order_items i where i.order_id=o.id
+    ),'[]'::jsonb),
+    'payment_summary',jsonb_build_object(
+      'verified_total',coalesce((select sum(p.amount) from public.nortago_order_payment_entries p
+        where p.order_id=o.id and p.status='VERIFIED'),0),
+      'pending_total',coalesce((select sum(p.amount) from public.nortago_order_payment_entries p
+        where p.order_id=o.id and p.status='PENDING'),0),
+      'remaining_due',greatest(0,o.total-coalesce((select sum(p.amount) from public.nortago_order_payment_entries p
+        where p.order_id=o.id and p.status='VERIFIED'),0))
+    ),
+    'service_jobs',coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'service_name',j.service_name_snapshot,'quantity',j.quantity,'status',j.status,
+        'scheduled_at',j.scheduled_at,'due_at',j.due_at,'completion_note',j.completion_note
+      ) order by j.created_at)
+      from public.nortago_service_jobs j where j.order_id=o.id
+    ),'[]'::jsonb)
+  )
+  from public.otc_orders o
+  join public.otc_outlets outlet on outlet.id=o.outlet_id
+  where o.receipt_access_token=p_receipt_token
+  limit 1;
+$$;
+revoke all on function public.nortago_get_customer_receipt(uuid) from public;
+grant execute on function public.nortago_get_customer_receipt(uuid) to anon,authenticated;
