@@ -458,7 +458,7 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -X -q -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 <<'SQL'
-          do $
+          do $verify$
           begin
             if (select prosecdef from pg_proc where oid='public.has_business_role(uuid,text[])'::regprocedure) then
               raise exception 'Public membership wrapper must be SECURITY INVOKER';
@@ -475,14 +475,14 @@ jobs:
             if not exists(select 1 from pg_policies where schemaname='public' and tablename='business_users' and policyname='business_users_read_self') then
               raise exception 'Authenticated self-read policy missing';
             end if;
-          end $;
+          end $verify$;
           SQL
       - name: Verify staging foreign-key index coverage
         env:
           PGPASSWORD: postgres
         run: |
           psql -X -q -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 <<'SQL'
-          do $
+          do $verify$
           declare missing_count integer;
           begin
             select count(*) into missing_count
@@ -500,7 +500,7 @@ jobs:
             if missing_count > 0 then
               raise exception 'Public foreign keys without leading-column indexes: %',missing_count;
             end if;
-          end $;
+          end $verify$;
           SQL
       - name: Execute read-only release security audit SQL against disposable PostgreSQL
         env:
