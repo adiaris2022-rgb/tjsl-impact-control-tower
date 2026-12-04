@@ -25,11 +25,11 @@ export default function ServiceOperationsPage(){
  <div className="section-toolbar"><div><span className="eyebrow">{order?.order_no||job.order_id}</span><h2>{job.service_name_snapshot}</h2></div><span className="status-badge">{job.status}</span></div>
  <div><b>{order?.customer_name||"Customer"}</b> · {order?.customer_whatsapp||"—"} · Qty {job.quantity}</div>
  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
- <label>Jadwal pengerjaan<input type="datetime-local" value={schedule[job.id]||""} onChange={e=>setSchedule(v=>({...v,[job.id]:e.target.value}))}/></label>
- <label>Batas selesai<input type="datetime-local" value={due[job.id]||""} onChange={e=>setDue(v=>({...v,[job.id]:e.target.value}))}/></label>
+ <label>Jadwal pengerjaan<input type="datetime-local" value={schedule[job.id]??(job.scheduled_at?new Date(job.scheduled_at).toISOString().slice(0,16):"")} onChange={e=>setSchedule(v=>({...v,[job.id]:e.target.value}))}/></label>
+ <label>Batas selesai<input type="datetime-local" value={due[job.id]??(job.due_at?new Date(job.due_at).toISOString().slice(0,16):"")} onChange={e=>setDue(v=>({...v,[job.id]:e.target.value}))}/></label>
  <label>Petugas<select value={assignees[job.id]||job.assigned_to||""} onChange={e=>setAssignees(v=>({...v,[job.id]:e.target.value}))}><option value="">Tidak ditugaskan</option>{members.map(m=><option key={m.user_id} value={m.user_id}>{m.role} · {m.user_id.slice(0,8)}</option>)}</select></label></div>
  <label>Catatan pekerjaan<textarea rows={2} maxLength={500} value={notes[job.id]||""} onChange={e=>setNotes(v=>({...v,[job.id]:e.target.value}))} placeholder="Catatan pengerjaan atau komunikasi pelanggan"/></label>
- <button type="button" className="otc-secondary" disabled={Boolean(busy)} onClick={()=>saveDetails(job)}>Simpan jadwal & petugas</button>
+ <button type="button" className="otc-secondary" disabled={Boolean(busy)} onClick={()=>saveDetails(job)}>Simpan jadwal & petugas <small>(kosong tidak menghapus jadwal tersimpan)</small></button>
  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{(transitions[job.status]||[]).map(next=><button key={next} className="otc-secondary" type="button" disabled={Boolean(busy)} onClick={()=>updateJob(job,next)}>{busy===job.id?"Memproses…":next.replaceAll("_"," ")}</button>)}</div>
  {job.completion_note?<div>Catatan penyelesaian: {job.completion_note}</div>:null}
  {showOrderPayment?<div style={{borderTop:"1px solid var(--otc-border,#ddd)",paddingTop:12,display:"grid",gap:8}}><h3>Rekonsiliasi pembayaran</h3>
