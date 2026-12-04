@@ -241,6 +241,26 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_service_payment_terms_smoke.sql
+      - name: Apply service work operations and verified payment ledger
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261130_nortago_order_service_operations_payment_ledger_v1.sql
+      - name: Replay service work operations and verified payment ledger (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261130_nortago_order_service_operations_payment_ledger_v1.sql
+      - name: Run service work operations and verified payment ledger smoke checks
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_service_operations_payment_ledger_smoke.sql
+      - name: Apply order-first payment verification lock migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261204_nortago_order_payment_lock_order_first_v1.sql
+      - name: Replay order-first payment verification lock migration (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261204_nortago_order_payment_lock_order_first_v1.sql
       - name: Apply least-privilege public catalog table grants
         env:
           PGPASSWORD: postgres
@@ -425,6 +445,71 @@ jobs:
           grep -q "service_role" docs/NORTAGO_ORDER_STAGING_UAT_RUNBOOK.md
           grep -q "public-schema additive TABLE ACL" docs/NORTAGO_ORDER_RELEASE_READINESS.md
           grep -q "effective EXECUTE is false" docs/NORTAGO_ORDER_RELEASE_READINESS.md
+      - name: Apply private membership-helper privilege boundary
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261201_nortago_order_membership_helper_private_definer_v1.sql
+      - name: Replay private membership-helper privilege boundary (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261201_nortago_order_membership_helper_private_definer_v1.sql
+      - name: Apply staging self-read RLS policies and foreign-key indexes
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261201_nortago_order_staging_rls_read_and_fk_indexes_v1.sql
+      - name: Replay staging self-read RLS policies and foreign-key indexes (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261201_nortago_order_staging_rls_read_and_fk_indexes_v1.sql
+      - name: Verify public membership wrapper is SECURITY INVOKER and private helper is isolated
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -q -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 <<'SQL'
+          do $verify$
+          begin
+            if (select prosecdef from pg_proc where oid='public.has_business_role(uuid,text[])'::regprocedure) then
+              raise exception 'Public membership wrapper must be SECURITY INVOKER';
+            end if;
+            if not (select prosecdef from pg_proc where oid='private.has_business_role_secure(uuid,text[])'::regprocedure) then
+              raise exception 'Private membership helper must remain SECURITY DEFINER';
+            end if;
+            if has_function_privilege('anon','public.has_business_role(uuid,text[])','execute') then
+              raise exception 'anon must not execute membership helper';
+            end if;
+            if has_schema_privilege('anon','private','usage') then
+              raise exception 'anon must not access private schema';
+            end if;
+            if not exists(select 1 from pg_policies where schemaname='public' and tablename='business_users' and policyname='business_users_read_self') then
+              raise exception 'Authenticated self-read policy missing';
+            end if;
+          end $verify$;
+          SQL
+      - name: Verify staging foreign-key index coverage
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -q -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 <<'SQL'
+          do $verify$
+          declare missing_count integer;
+          begin
+            select count(*) into missing_count
+            from pg_constraint c
+            where c.contype='f' and c.connamespace='public'::regnamespace
+              and not exists (
+                select 1 from pg_index i
+                where i.indrelid=c.conrelid and i.indisvalid
+                  and (select array_agg(k.attnum order by k.ord)
+                       from unnest(c.conkey) with ordinality k(attnum,ord))
+                      = (select array_agg(ix.attnum order by ix.ord)
+                         from unnest(i.indkey) with ordinality ix(attnum,ord)
+                         where ix.ord <= cardinality(c.conkey))
+              );
+            if missing_count > 0 then
+              raise exception 'Public foreign keys without leading-column indexes: %',missing_count;
+            end if;
+          end $verify$;
+          SQL
       - name: Execute read-only release security audit SQL against disposable PostgreSQL
         env:
           PGPASSWORD: postgres
