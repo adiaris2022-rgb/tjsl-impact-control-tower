@@ -69,3 +69,16 @@ The database RPCs and tests do not by themselves provide the seller interface. B
 - receipt/customer display that distinguishes amount due, verified received, and remaining balance.
 
 Do not claim the service module is commercially complete until the UI is implemented and browser-tested against the exact candidate SHA.
+
+
+## Payment ledger concurrency hardening — 4 Dec 2026
+
+Payment submission already locks the parent order before inserting a payment entry. The original verification RPC locked the payment entry first and then the order, creating an order/entry lock inversion under concurrent submission and verification.
+
+The additive migration `20261204_nortago_order_payment_lock_order_first_v1.sql` corrects this by:
+- reading the payment entry's parent order ID without taking a row lock;
+- locking the parent order first;
+- locking and revalidating the payment entry second;
+- aggregating verified entries and updating payment status while the order lock is held.
+
+This preserves the same order-first lock discipline across payment mutations. The CI workflow applies and replays the migration after the original ledger migration. The existing payment-ledger smoke test remains the functional regression check. This fix has not yet been applied to staging and is not evidence of a concurrency stress test.
