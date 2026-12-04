@@ -253,6 +253,14 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_service_operations_payment_ledger_smoke.sql
+      - name: Apply order-first payment verification lock migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261204_nortago_order_payment_lock_order_first_v1.sql
+      - name: Replay order-first payment verification lock migration (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261204_nortago_order_payment_lock_order_first_v1.sql
       - name: Apply least-privilege public catalog table grants
         env:
           PGPASSWORD: postgres
