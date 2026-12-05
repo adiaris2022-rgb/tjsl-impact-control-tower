@@ -217,7 +217,7 @@ begin
     end if;
   end if;
 end
-$$;
+$verify$;
 
 -- Keep auth schema access with the trusted migration executor. The dedicated
 -- lifecycle owner receives only a narrow SECURITY DEFINER bridge that returns
@@ -483,7 +483,7 @@ reset role;
 -- migration executor. The separate platform-managed ADMIN membership remains
 -- untouched (and is required for normal role lifecycle operations).
 revoke create on schema public from nortago_order_lifecycle_owner;
-do $
+do $cleanup$
 begin
   execute format(
     'revoke nortago_order_lifecycle_owner from %I',
@@ -499,9 +499,9 @@ begin
     raise exception 'NORTAGO_LIFECYCLE_OWNER_TEMPORARY_SET_MEMBERSHIP_NOT_REVOKED';
   end if;
 end
-$;
+$cleanup$;
 
-do $
+do $verify$
 begin
   if has_schema_privilege('nortago_order_lifecycle_owner','public','create') then
     raise exception 'NORTAGO_LIFECYCLE_OWNER_SCHEMA_CREATE_MUST_BE_REVOKED';
@@ -522,4 +522,4 @@ begin
     raise exception 'NORTAGO_LIFECYCLE_OWNER_UNRELATED_ORDER_COLUMN_PRIVILEGE';
   end if;
 end
-$$;
+$verify$;
