@@ -48,6 +48,25 @@ begin
       and scheduled_at is not null and due_at>scheduled_at) then
     raise exception 'SERVICE_JOB_ASSIGNMENT_OR_SCHEDULE_NOT_SAVED';
   end if;
+
+  -- Both RPCs must validate the merged persisted + incoming schedule values.
+  begin
+    perform public.nortago_update_service_job_details(
+      v_job_id,null,null,now()+interval '12 hours'
+    );
+    raise exception 'SERVICE_DETAILS_ALLOWED_DUE_BEFORE_PERSISTED_SCHEDULE';
+  exception when others then
+    if sqlerrm<>'NORTAGO_SERVICE_DUE_BEFORE_SCHEDULE' then raise; end if;
+  end;
+  begin
+    perform public.nortago_update_service_job(
+      v_job_id,'ACCEPTED',null,now()+interval '3 days',null,'Invalid schedule change'
+    );
+    raise exception 'SERVICE_STATUS_RPC_ALLOWED_SCHEDULE_AFTER_PERSISTED_DUE';
+  exception when others then
+    if sqlerrm<>'NORTAGO_SERVICE_DUE_BEFORE_SCHEDULE' then raise; end if;
+  end;
+
   v_payment:=public.nortago_get_customer_receipt((v_order->>'receipt_token')::uuid);
   if jsonb_array_length(v_payment->'service_jobs')<>1
      or v_payment->'service_jobs'->0->>'status'<>'REQUESTED'
