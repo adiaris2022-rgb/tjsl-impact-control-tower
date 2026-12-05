@@ -11,6 +11,9 @@ $$;
 
 grant usage on schema public to nortago_order_migration_executor_ci with grant option;
 grant usage on schema auth to nortago_order_migration_executor_ci;
+grant usage on schema private to nortago_order_migration_executor_ci with grant option;
+grant execute on function private.has_business_role_secure(uuid,text[])
+  to nortago_order_migration_executor_ci with grant option;
 grant create on schema public to nortago_order_migration_executor_ci with grant option;
 
 alter table public.otc_orders owner to nortago_order_migration_executor_ci;
