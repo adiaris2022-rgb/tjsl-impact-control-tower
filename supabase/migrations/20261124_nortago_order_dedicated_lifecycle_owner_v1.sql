@@ -501,7 +501,7 @@ begin
 end
 $;
 
-do $$
+do $
 begin
   if has_schema_privilege('nortago_order_lifecycle_owner','public','create') then
     raise exception 'NORTAGO_LIFECYCLE_OWNER_SCHEMA_CREATE_MUST_BE_REVOKED';
