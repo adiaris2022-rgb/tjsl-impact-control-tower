@@ -62,18 +62,39 @@ begin
     raise exception 'Daftar item tidak valid';
   end if;
 
-  v_request_hash := encode(extensions.digest(jsonb_build_object(
-    'outlet_id', p_outlet_id,
-    'customer_name', trim(p_customer_name),
-    'customer_whatsapp', trim(p_customer_whatsapp),
-    'fulfillment_type', p_fulfillment_type,
-    'items', p_items,
-    'payment_method', p_payment_method,
-    'payment_option', p_payment_option,
-    'scheduled_at', p_scheduled_at,
-    'delivery_address', p_delivery_address,
-    'delivery_note', p_delivery_note
-  )::text, 'sha256'), 'hex');
+  if to_regprocedure('extensions.digest(text,text)') is not null then
+    execute 'select encode(extensions.digest($1, $2), ''hex'')'
+      into v_request_hash
+      using jsonb_build_object(
+        'outlet_id', p_outlet_id,
+        'customer_name', trim(p_customer_name),
+        'customer_whatsapp', trim(p_customer_whatsapp),
+        'fulfillment_type', p_fulfillment_type,
+        'items', p_items,
+        'payment_method', p_payment_method,
+        'payment_option', p_payment_option,
+        'scheduled_at', p_scheduled_at,
+        'delivery_address', p_delivery_address,
+        'delivery_note', p_delivery_note
+      )::text, 'sha256';
+  elsif to_regprocedure('public.digest(text,text)') is not null then
+    execute 'select encode(public.digest($1, $2), ''hex'')'
+      into v_request_hash
+      using jsonb_build_object(
+        'outlet_id', p_outlet_id,
+        'customer_name', trim(p_customer_name),
+        'customer_whatsapp', trim(p_customer_whatsapp),
+        'fulfillment_type', p_fulfillment_type,
+        'items', p_items,
+        'payment_method', p_payment_method,
+        'payment_option', p_payment_option,
+        'scheduled_at', p_scheduled_at,
+        'delivery_address', p_delivery_address,
+        'delivery_note', p_delivery_note
+      )::text, 'sha256';
+  else
+    raise exception 'NORTAGO_CHECKOUT_PGCRYPTO_DIGEST_UNAVAILABLE';
+  end if;
 
   select * into v_outlet
   from public.otc_outlets
