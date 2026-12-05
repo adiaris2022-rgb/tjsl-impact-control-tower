@@ -249,6 +249,14 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261130_nortago_order_service_operations_payment_ledger_v1.sql
+      - name: Apply service schedule/due invariant repair
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_nortago_order_service_schedule_invariant_v1.sql
+      - name: Replay service schedule/due invariant repair (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_nortago_order_service_schedule_invariant_v1.sql
       - name: Run service work operations and verified payment ledger smoke checks
         env:
           PGPASSWORD: postgres
