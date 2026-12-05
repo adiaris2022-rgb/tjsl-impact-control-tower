@@ -245,7 +245,7 @@ $$;
 revoke all on function public.nortago_order_auth_actor() from public, anon, authenticated;
 grant execute on function public.nortago_order_auth_actor() to nortago_order_lifecycle_owner;
 
-do $
+do $grant$
 begin
   if not has_schema_privilege('nortago_order_lifecycle_owner','private','usage') then
     if has_schema_privilege(current_user,'private','usage with grant option') then
@@ -287,7 +287,7 @@ begin
     end if;
   end if;
 end
-$;
+$grant$;
 
 -- Clear any previous grants only from this dedicated role. Do not alter PUBLIC,
 -- anon, authenticated, service_role, or unrelated application roles.
