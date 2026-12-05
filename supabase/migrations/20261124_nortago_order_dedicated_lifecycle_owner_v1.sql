@@ -34,7 +34,7 @@ begin
 
   -- The current staging contract intentionally uses a SECURITY INVOKER public
   -- wrapper and a narrow SECURITY DEFINER implementation in the private schema.
-  if not found
+  if v_helper.oid is null
      or v_helper.prosecdef
      or not exists (select 1 from unnest(v_helper.proconfig) as cfg where cfg = 'search_path=pg_catalog, public, private')
      or v_secure_helper.oid is null
