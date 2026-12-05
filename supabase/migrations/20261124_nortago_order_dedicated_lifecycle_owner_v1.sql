@@ -9,6 +9,7 @@ declare
   v_rpc_oid oid;
   v_current_owner oid;
   v_helper pg_catalog.pg_proc%rowtype;
+  v_secure_helper pg_catalog.pg_proc%rowtype;
   v_role pg_catalog.pg_roles%rowtype;
   v_current_role pg_catalog.pg_roles%rowtype;
   v_relation record;
@@ -27,9 +28,18 @@ begin
   from pg_catalog.pg_proc
   where oid = to_regprocedure('public.has_business_role(uuid,text[])');
 
+  select * into v_secure_helper
+  from pg_catalog.pg_proc
+  where oid = to_regprocedure('private.has_business_role_secure(uuid,text[])');
+
+  -- The current staging contract intentionally uses a SECURITY INVOKER public
+  -- wrapper and a narrow SECURITY DEFINER implementation in the private schema.
   if not found
-     or not v_helper.prosecdef
-     or not exists (select 1 from unnest(v_helper.proconfig) as cfg where cfg ~ '^search_path=pg_catalog(,|$)') then
+     or v_helper.prosecdef
+     or not exists (select 1 from unnest(v_helper.proconfig) as cfg where cfg = 'search_path=pg_catalog, public, private')
+     or v_secure_helper.oid is null
+     or not v_secure_helper.prosecdef
+     or not exists (select 1 from unnest(v_secure_helper.proconfig) as cfg where cfg = 'search_path=pg_catalog, public, auth') then
     raise exception 'NORTAGO_LIFECYCLE_OWNER_UNVERIFIED_BUSINESS_ROLE_HELPER';
   end if;
 
@@ -235,8 +245,16 @@ $$;
 revoke all on function public.nortago_order_auth_actor() from public, anon, authenticated;
 grant execute on function public.nortago_order_auth_actor() to nortago_order_lifecycle_owner;
 
-do $$
+do $
 begin
+  if not has_schema_privilege('nortago_order_lifecycle_owner','private','usage') then
+    if has_schema_privilege(current_user,'private','usage with grant option') then
+      execute 'grant usage on schema private to nortago_order_lifecycle_owner';
+    else
+      raise exception 'NORTAGO_LIFECYCLE_OWNER_CANNOT_USE_PRIVATE_HELPER_SCHEMA';
+    end if;
+  end if;
+
   if not has_function_privilege(
     'nortago_order_lifecycle_owner',
     'public.has_business_role(uuid,text[])',
@@ -252,8 +270,24 @@ begin
       raise exception 'NORTAGO_LIFECYCLE_OWNER_CANNOT_EXECUTE_BUSINESS_ROLE_HELPER';
     end if;
   end if;
+
+  if not has_function_privilege(
+    'nortago_order_lifecycle_owner',
+    'private.has_business_role_secure(uuid,text[])',
+    'execute'
+  ) then
+    if has_function_privilege(
+      current_user,
+      'private.has_business_role_secure(uuid,text[])',
+      'execute with grant option'
+    ) then
+      execute 'grant execute on function private.has_business_role_secure(uuid,text[]) to nortago_order_lifecycle_owner';
+    else
+      raise exception 'NORTAGO_LIFECYCLE_OWNER_CANNOT_EXECUTE_PRIVATE_BUSINESS_ROLE_HELPER';
+    end if;
+  end if;
 end
-$$;
+$;
 
 -- Clear any previous grants only from this dedicated role. Do not alter PUBLIC,
 -- anon, authenticated, service_role, or unrelated application roles.
