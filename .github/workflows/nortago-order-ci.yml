@@ -345,22 +345,22 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_lifecycle_migrator_setup.sql
-      - name: Prove lifecycle migration fails closed without owner-pregranted ADMIN OPTION
+      - name: Prove lifecycle migration fails closed without temporary SET membership
         env:
           PGPASSWORD: postgres
         run: |
           if psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_lifecycle_migrator_apply_without_admin.sql > /tmp/nortago-lifecycle-no-admin.log 2>&1; then
-            echo "Lifecycle owner migration unexpectedly accepted an executor without owner-approved ADMIN OPTION." >&2
+            echo "Lifecycle owner migration unexpectedly accepted an executor without owner-approved SET membership." >&2
             cat /tmp/nortago-lifecycle-no-admin.log
             exit 1
           elif grep -q "NORTAGO_LIFECYCLE_OWNER_MIGRATOR_REQUIRES_OWNER_PREGRANTED_ADMIN_SET_MEMBERSHIP" /tmp/nortago-lifecycle-no-admin.log; then
-            echo "Expected fail-closed result: the migration requires an owner-pregranted ADMIN/SET membership."
+            echo "Expected fail-closed result: the migration requires an temporary SET membership."
           else
             cat /tmp/nortago-lifecycle-no-admin.log
             echo "Migration failed for an unexpected reason." >&2
             exit 1
           fi
-      - name: Database-owner pre-provisions temporary lifecycle role ADMIN OPTION
+      - name: Database-owner provisions separate temporary lifecycle SET membership
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_lifecycle_migrator_admin_pregrant.sql
@@ -368,11 +368,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_lifecycle_migrator_apply.sql
-      - name: Database-owner revokes its temporary lifecycle ADMIN OPTION grant
+      - name: Verify lifecycle migration revoked its temporary SET membership
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_lifecycle_migrator_admin_cleanup.sql
-      - name: Re-provision temporary ADMIN OPTION for migration replay
+      - name: Re-provision temporary SET membership for migration replay
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_lifecycle_migrator_admin_pregrant.sql
@@ -380,7 +380,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_lifecycle_migrator_apply.sql
-      - name: Database-owner revokes temporary ADMIN OPTION after migration replay
+      - name: Verify replay removed temporary SET membership
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_lifecycle_migrator_admin_cleanup.sql
