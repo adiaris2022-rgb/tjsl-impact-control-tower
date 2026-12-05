@@ -99,6 +99,8 @@ begin
 
   if not has_function_privilege('nortago_order_lifecycle_owner','public.nortago_order_auth_actor()','execute')
      or not has_function_privilege('nortago_order_lifecycle_owner','public.has_business_role(uuid,text[])','execute')
+     or not has_schema_privilege('nortago_order_lifecycle_owner','private','usage')
+     or not has_function_privilege('nortago_order_lifecycle_owner','private.has_business_role_secure(uuid,text[])','execute')
      or has_function_privilege('anon','public.nortago_order_auth_actor()','execute')
      or has_function_privilege('authenticated','public.nortago_order_auth_actor()','execute')
      or has_schema_privilege('nortago_order_lifecycle_owner','auth','usage') then
