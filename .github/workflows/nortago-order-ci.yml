@@ -353,7 +353,7 @@ jobs:
             echo "Lifecycle owner migration unexpectedly accepted an executor without owner-approved SET membership." >&2
             cat /tmp/nortago-lifecycle-no-admin.log
             exit 1
-          elif grep -q "NORTAGO_LIFECYCLE_OWNER_MIGRATOR_REQUIRES_OWNER_PREGRANTED_ADMIN_SET_MEMBERSHIP" /tmp/nortago-lifecycle-no-admin.log; then
+          elif grep -q "NORTAGO_LIFECYCLE_OWNER_MIGRATOR_REQUIRES_TEMPORARY_SET_MEMBERSHIP" /tmp/nortago-lifecycle-no-admin.log; then
             echo "Expected fail-closed result: the migration requires an temporary SET membership."
           else
             cat /tmp/nortago-lifecycle-no-admin.log
