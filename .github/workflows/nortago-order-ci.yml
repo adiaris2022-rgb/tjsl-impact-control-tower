@@ -341,6 +341,14 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_order_rpc_only_write_privileges_smoke.sql
+      - name: Apply private membership-helper privilege boundary before lifecycle owner
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261201_nortago_order_membership_helper_private_definer_v1.sql
+      - name: Replay private membership-helper privilege boundary before lifecycle owner
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261201_nortago_order_membership_helper_private_definer_v1.sql
       - name: Prepare non-superuser managed migration executor fixture
         env:
           PGPASSWORD: postgres
