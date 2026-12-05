@@ -138,9 +138,11 @@ begin
     raise exception 'NORTAGO_LIFECYCLE_OWNER_EXISTING_ROLE_ATTRIBUTES_UNSAFE';
   end if;
 
-  -- The database owner must explicitly provision this short-lived ADMIN OPTION
-  -- membership. CREATEROLE alone does not authorize the executor to grant itself
-  -- membership in a pre-existing role. Keep the owner role otherwise unassigned.
+  -- PostgreSQL 16+ creates an immutable-to-the-customer ADMIN membership
+  -- for the CREATEROLE role that creates this role. Hosted Supabase records
+  -- supabase_admin as that grantor. Do not try to modify or revoke that row.
+  -- A separate customer-managed SET-only membership is required temporarily
+  -- so this migration executor can transfer ownership of the lifecycle RPC.
   if exists (
     select 1 from pg_auth_members
     where member = v_role_oid
@@ -158,10 +160,20 @@ begin
     where m.roleid = v_role_oid
       and m.member = v_current_role.oid
       and m.admin_option
+      and not m.set_option
+      and not m.inherit_option
+  ) then
+    raise exception 'NORTAGO_LIFECYCLE_OWNER_AUTOMATIC_ADMIN_MEMBERSHIP_MISSING';
+  end if;
+  if not exists (
+    select 1 from pg_auth_members m
+    where m.roleid = v_role_oid
+      and m.member = v_current_role.oid
+      and not m.admin_option
       and m.set_option
       and not m.inherit_option
   ) or not pg_has_role(current_user, v_role_oid, 'SET') then
-    raise exception 'NORTAGO_LIFECYCLE_OWNER_MIGRATOR_REQUIRES_OWNER_PREGRANTED_ADMIN_SET_MEMBERSHIP';
+    raise exception 'NORTAGO_LIFECYCLE_OWNER_MIGRATOR_REQUIRES_TEMPORARY_SET_MEMBERSHIP';
   end if;
 
   if exists (select 1 from pg_class where relowner = v_role_oid)
@@ -467,12 +479,27 @@ grant execute on function public.nortago_update_order_status(uuid,text,text) to 
 
 reset role;
 
--- The temporary role membership was granted by the database owner. PostgreSQL
--- permits a role to revoke only membership grants recorded as granted by itself;
--- the migration executor must not claim or silently attempt to remove the owner's
--- grant. The same database-owner principal must revoke that membership after this
--- migration completes and before authenticated-session UAT.
+-- Remove only the customer-managed temporary SET membership granted by this
+-- migration executor. The separate platform-managed ADMIN membership remains
+-- untouched (and is required for normal role lifecycle operations).
 revoke create on schema public from nortago_order_lifecycle_owner;
+do $
+begin
+  execute format(
+    'revoke nortago_order_lifecycle_owner from %I',
+    current_user
+  );
+  if exists (
+    select 1 from pg_auth_members m
+    join pg_roles r on r.oid=m.member
+    where m.roleid='nortago_order_lifecycle_owner'::regrole
+      and r.rolname=current_user
+      and m.set_option
+  ) then
+    raise exception 'NORTAGO_LIFECYCLE_OWNER_TEMPORARY_SET_MEMBERSHIP_NOT_REVOKED';
+  end if;
+end
+$;
 
 do $$
 begin
