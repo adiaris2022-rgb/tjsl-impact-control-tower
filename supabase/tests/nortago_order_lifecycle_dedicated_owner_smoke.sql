@@ -118,8 +118,9 @@ begin
     join pg_roles owner_role on owner_role.oid=m.roleid
     where executor.rolname='nortago_order_migration_executor_ci'
       and owner_role.rolname='nortago_order_lifecycle_owner'
+      and m.set_option
   ) then
-    raise exception 'NORTAGO_MIGRATION_EXECUTOR_MEMBERSHIP_NOT_REVOKED';
+    raise exception 'NORTAGO_MIGRATION_EXECUTOR_SET_MEMBERSHIP_NOT_REVOKED';
   end if;
 
   -- No table-level privileges on the order header; only the listed columns.
