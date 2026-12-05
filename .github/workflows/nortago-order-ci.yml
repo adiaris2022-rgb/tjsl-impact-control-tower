@@ -257,6 +257,14 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_nortago_order_service_schedule_invariant_v1.sql
+      - name: Apply Supabase pgcrypto schema-qualified checkout RPC
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_nortago_customer_checkout_pgcrypto_schema_v1.sql
+      - name: Replay Supabase pgcrypto schema-qualified checkout RPC (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_nortago_customer_checkout_pgcrypto_schema_v1.sql
       - name: Run service work operations and verified payment ledger smoke checks
         env:
           PGPASSWORD: postgres
