@@ -217,7 +217,7 @@ begin
     end if;
   end if;
 end
-$;
+$$;
 
 -- Keep auth schema access with the trusted migration executor. The dedicated
 -- lifecycle owner receives only a narrow SECURITY DEFINER bridge that returns
