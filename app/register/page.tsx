@@ -22,7 +22,7 @@ export default function RegisterOwnerPage() {
       const config = await response.json().catch(()=>({}));
       if (!response.ok || !config.url || !config.key) throw new Error("Konfigurasi autentikasi belum tersedia.");
       const supabase = createClient(config.url,config.key);
-      const redirectTo = new URL("/auth/callback?next=%2Fotc%2Fowner%2Fbootstrap",window.location.origin).toString();
+      const redirectTo = new URL("/auth/owner-confirm",window.location.origin).toString();
       const {data,error:signupError} = await supabase.auth.signUp({
         email:email.trim(),
         password,
