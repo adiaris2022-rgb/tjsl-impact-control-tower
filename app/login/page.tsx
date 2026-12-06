@@ -65,7 +65,7 @@ export default function LoginPage() {
         <label style={{display:"block",marginTop:"16px",fontSize:"13px"}}>Password</label>
         <input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} style={{width:"100%",marginTop:"8px",padding:"13px",borderRadius:"10px",border:"1px solid #33434b",background:"#081116",color:"#fff",boxSizing:"border-box"}} />
         {error && <div role="alert" style={{marginTop:"14px",padding:"12px",borderRadius:"10px",background:"#35171b",color:"#ffb4bd",fontSize:"13px"}}>{error}</div>}
-        <button disabled={busy} type="submit" style={{width:"100%",marginTop:"20px",padding:"14px",border:0,borderRadius:"11px",background:"#55d6bd",color:"#081116",fontWeight:700,opacity:busy?.7:1}}>{busy ? "Memproses…" : "Masuk ke Owner Dashboard"}</button>
+        <button disabled={busy} type="submit" style={{width:"100%",marginTop:"20px",padding:"14px",border:0,borderRadius:"11px",background:"#55d6bd",color:"#081116",fontWeight:700,opacity:busy ? 0.7 : 1}}>{busy ? "Memproses…" : "Masuk ke Owner Dashboard"}</button>
         <a href="/reset-password" style={{display:"block",marginTop:"18px",textAlign:"center",color:"#a9c8d3",fontSize:"13px"}}>Lupa password?</a>
         <a href="/otc" style={{display:"block",marginTop:"12px",textAlign:"center",color:"#a9c8d3",fontSize:"13px"}}>Kembali ke NORTAGO Order</a>
       </form>
