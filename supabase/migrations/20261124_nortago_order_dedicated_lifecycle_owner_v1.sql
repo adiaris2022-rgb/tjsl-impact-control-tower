@@ -9,6 +9,7 @@ declare
   v_rpc_oid oid;
   v_current_owner oid;
   v_helper pg_catalog.pg_proc%rowtype;
+  v_secure_helper pg_catalog.pg_proc%rowtype;
   v_role pg_catalog.pg_roles%rowtype;
   v_current_role pg_catalog.pg_roles%rowtype;
   v_relation record;
@@ -27,9 +28,18 @@ begin
   from pg_catalog.pg_proc
   where oid = to_regprocedure('public.has_business_role(uuid,text[])');
 
-  if not found
-     or not v_helper.prosecdef
-     or not exists (select 1 from unnest(v_helper.proconfig) as cfg where cfg ~ '^search_path=pg_catalog(,|$)') then
+  select * into v_secure_helper
+  from pg_catalog.pg_proc
+  where oid = to_regprocedure('private.has_business_role_secure(uuid,text[])');
+
+  -- The current staging contract intentionally uses a SECURITY INVOKER public
+  -- wrapper and a narrow SECURITY DEFINER implementation in the private schema.
+  if v_helper.oid is null
+     or v_helper.prosecdef
+     or not exists (select 1 from unnest(v_helper.proconfig) as cfg where cfg = 'search_path=pg_catalog, public, private')
+     or v_secure_helper.oid is null
+     or not v_secure_helper.prosecdef
+     or not exists (select 1 from unnest(v_secure_helper.proconfig) as cfg where cfg = 'search_path=pg_catalog, public, auth') then
     raise exception 'NORTAGO_LIFECYCLE_OWNER_UNVERIFIED_BUSINESS_ROLE_HELPER';
   end if;
 
@@ -138,9 +148,11 @@ begin
     raise exception 'NORTAGO_LIFECYCLE_OWNER_EXISTING_ROLE_ATTRIBUTES_UNSAFE';
   end if;
 
-  -- The database owner must explicitly provision this short-lived ADMIN OPTION
-  -- membership. CREATEROLE alone does not authorize the executor to grant itself
-  -- membership in a pre-existing role. Keep the owner role otherwise unassigned.
+  -- PostgreSQL 16+ creates an immutable-to-the-customer ADMIN membership
+  -- for the CREATEROLE role that creates this role. Hosted Supabase records
+  -- supabase_admin as that grantor. Do not try to modify or revoke that row.
+  -- A separate customer-managed SET-only membership is required temporarily
+  -- so this migration executor can transfer ownership of the lifecycle RPC.
   if exists (
     select 1 from pg_auth_members
     where member = v_role_oid
@@ -158,10 +170,20 @@ begin
     where m.roleid = v_role_oid
       and m.member = v_current_role.oid
       and m.admin_option
+      and not m.set_option
+      and not m.inherit_option
+  ) then
+    raise exception 'NORTAGO_LIFECYCLE_OWNER_AUTOMATIC_ADMIN_MEMBERSHIP_MISSING';
+  end if;
+  if not exists (
+    select 1 from pg_auth_members m
+    where m.roleid = v_role_oid
+      and m.member = v_current_role.oid
+      and not m.admin_option
       and m.set_option
       and not m.inherit_option
   ) or not pg_has_role(current_user, v_role_oid, 'SET') then
-    raise exception 'NORTAGO_LIFECYCLE_OWNER_MIGRATOR_REQUIRES_OWNER_PREGRANTED_ADMIN_SET_MEMBERSHIP';
+    raise exception 'NORTAGO_LIFECYCLE_OWNER_MIGRATOR_REQUIRES_TEMPORARY_SET_MEMBERSHIP';
   end if;
 
   if exists (select 1 from pg_class where relowner = v_role_oid)
@@ -223,8 +245,16 @@ $$;
 revoke all on function public.nortago_order_auth_actor() from public, anon, authenticated;
 grant execute on function public.nortago_order_auth_actor() to nortago_order_lifecycle_owner;
 
-do $$
+do $grant$
 begin
+  if not has_schema_privilege('nortago_order_lifecycle_owner','private','usage') then
+    if has_schema_privilege(current_user,'private','usage with grant option') then
+      execute 'grant usage on schema private to nortago_order_lifecycle_owner';
+    else
+      raise exception 'NORTAGO_LIFECYCLE_OWNER_CANNOT_USE_PRIVATE_HELPER_SCHEMA';
+    end if;
+  end if;
+
   if not has_function_privilege(
     'nortago_order_lifecycle_owner',
     'public.has_business_role(uuid,text[])',
@@ -240,8 +270,24 @@ begin
       raise exception 'NORTAGO_LIFECYCLE_OWNER_CANNOT_EXECUTE_BUSINESS_ROLE_HELPER';
     end if;
   end if;
+
+  if not has_function_privilege(
+    'nortago_order_lifecycle_owner',
+    'private.has_business_role_secure(uuid,text[])',
+    'execute'
+  ) then
+    if has_function_privilege(
+      current_user,
+      'private.has_business_role_secure(uuid,text[])',
+      'execute with grant option'
+    ) then
+      execute 'grant execute on function private.has_business_role_secure(uuid,text[]) to nortago_order_lifecycle_owner';
+    else
+      raise exception 'NORTAGO_LIFECYCLE_OWNER_CANNOT_EXECUTE_PRIVATE_BUSINESS_ROLE_HELPER';
+    end if;
+  end if;
 end
-$$;
+$grant$;
 
 -- Clear any previous grants only from this dedicated role. Do not alter PUBLIC,
 -- anon, authenticated, service_role, or unrelated application roles.
@@ -467,14 +513,29 @@ grant execute on function public.nortago_update_order_status(uuid,text,text) to 
 
 reset role;
 
--- The temporary role membership was granted by the database owner. PostgreSQL
--- permits a role to revoke only membership grants recorded as granted by itself;
--- the migration executor must not claim or silently attempt to remove the owner's
--- grant. The same database-owner principal must revoke that membership after this
--- migration completes and before authenticated-session UAT.
+-- Remove only the customer-managed temporary SET membership granted by this
+-- migration executor. The separate platform-managed ADMIN membership remains
+-- untouched (and is required for normal role lifecycle operations).
 revoke create on schema public from nortago_order_lifecycle_owner;
+do $cleanup$
+begin
+  execute format(
+    'revoke nortago_order_lifecycle_owner from %I',
+    current_user
+  );
+  if exists (
+    select 1 from pg_auth_members m
+    join pg_roles r on r.oid=m.member
+    where m.roleid='nortago_order_lifecycle_owner'::regrole
+      and r.rolname=current_user
+      and m.set_option
+  ) then
+    raise exception 'NORTAGO_LIFECYCLE_OWNER_TEMPORARY_SET_MEMBERSHIP_NOT_REVOKED';
+  end if;
+end
+$cleanup$;
 
-do $$
+do $verify$
 begin
   if has_schema_privilege('nortago_order_lifecycle_owner','public','create') then
     raise exception 'NORTAGO_LIFECYCLE_OWNER_SCHEMA_CREATE_MUST_BE_REVOKED';
@@ -495,4 +556,4 @@ begin
     raise exception 'NORTAGO_LIFECYCLE_OWNER_UNRELATED_ORDER_COLUMN_PRIVILEGE';
   end if;
 end
-$$;
+$verify$;

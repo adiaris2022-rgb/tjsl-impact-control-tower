@@ -456,3 +456,13 @@ PR #48 includes the conditional `rls_auto_enable()` ACL migration. It is fail-cl
 5. Obtain an exact-head Vercel Preview for PR #48 after the provider deployment limit clears, then perform browser UAT for checkout, receipt, Owner Inbox, pagination, subscription UI, and tenant boundaries.
 6. Close commercial decisions: delivery fee calculation (currently zero and disclosed separately), payment verification and DP receipt/settlement ledger, Staff business-wide versus outlet-specific authorization, and audit retention/cascade policy.
 7. Only after those gates, prepare production release sign-off. No merge, production deployment, staging/live migration, payment/webhook activation, secrets/environment change, or destructive action is authorized by this refresh. LinkBayar remains disabled.
+
+
+## Payment ledger lock-order correction — 4 Dec 2026
+
+- Added `20261204_nortago_order_payment_lock_order_first_v1.sql` to serialize payment verification on the parent order row before locking the payment entry. This aligns verification with the existing payment-submission lock order.
+- Applied the additive migration to the owner-approved staging project `aakhinaryzidzpsjeewp` using the Supabase migration runner. The migration ledger records `nortago_order_payment_lock_order_first_v1`.
+- Read-only catalog verification confirms the deployed `nortago_verify_order_payment(uuid,text,text)` definition now locks `otc_orders` before taking the payment-entry row lock.
+- The original historical migration file was left unchanged; the correction is additive.
+- This is not a concurrency stress-test result. Disposable CI apply/replay and payment smoke must pass on the exact updated PR head before release sign-off.
+- The service operations page now supports selecting among the signed-in user's business memberships rather than silently binding to the first membership. Browser UAT remains outstanding.

@@ -36,8 +36,27 @@ begin
     raise exception 'NORTAGO_LIFECYCLE_OWNER_ROLE_ATTRIBUTES_UNSAFE';
   end if;
 
-  if exists (select 1 from pg_auth_members where member=v_role_oid or roleid=v_role_oid) then
-    raise exception 'NORTAGO_LIFECYCLE_OWNER_ROLE_MEMBERSHIP_NOT_EMPTY';
+  -- The platform/bootstrap-granted ADMIN membership is intentionally retained.
+  -- The temporary customer-managed SET membership must have been removed.
+  if exists (
+    select 1 from pg_auth_members m
+    join pg_roles member_role on member_role.oid=m.member
+    where m.roleid=v_role_oid
+      and member_role.rolname='nortago_order_migration_executor_ci'
+      and m.set_option
+  ) then
+    raise exception 'NORTAGO_LIFECYCLE_OWNER_TEMPORARY_SET_MEMBERSHIP_REMAINS';
+  end if;
+  if not exists (
+    select 1 from pg_auth_members m
+    join pg_roles member_role on member_role.oid=m.member
+    where m.roleid=v_role_oid
+      and member_role.rolname='nortago_order_migration_executor_ci'
+      and m.admin_option
+      and not m.set_option
+      and not m.inherit_option
+  ) then
+    raise exception 'NORTAGO_LIFECYCLE_OWNER_AUTOMATIC_ADMIN_MEMBERSHIP_MISSING';
   end if;
 
   if has_schema_privilege('nortago_order_lifecycle_owner','public','create') then
@@ -80,6 +99,8 @@ begin
 
   if not has_function_privilege('nortago_order_lifecycle_owner','public.nortago_order_auth_actor()','execute')
      or not has_function_privilege('nortago_order_lifecycle_owner','public.has_business_role(uuid,text[])','execute')
+     or not has_schema_privilege('nortago_order_lifecycle_owner','private','usage')
+     or not has_function_privilege('nortago_order_lifecycle_owner','private.has_business_role_secure(uuid,text[])','execute')
      or has_function_privilege('anon','public.nortago_order_auth_actor()','execute')
      or has_function_privilege('authenticated','public.nortago_order_auth_actor()','execute')
      or has_schema_privilege('nortago_order_lifecycle_owner','auth','usage') then
@@ -99,8 +120,9 @@ begin
     join pg_roles owner_role on owner_role.oid=m.roleid
     where executor.rolname='nortago_order_migration_executor_ci'
       and owner_role.rolname='nortago_order_lifecycle_owner'
+      and m.set_option
   ) then
-    raise exception 'NORTAGO_MIGRATION_EXECUTOR_MEMBERSHIP_NOT_REVOKED';
+    raise exception 'NORTAGO_MIGRATION_EXECUTOR_SET_MEMBERSHIP_NOT_REVOKED';
   end if;
 
   -- No table-level privileges on the order header; only the listed columns.
