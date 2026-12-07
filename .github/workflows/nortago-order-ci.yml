@@ -534,6 +534,18 @@ jobs:
             end if;
           end $verify$;
           SQL
+      - name: Apply one-time allowlisted first Owner bootstrap
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_nortago_first_owner_bootstrap_v1.sql
+      - name: Replay one-time allowlisted first Owner bootstrap (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_nortago_first_owner_bootstrap_v1.sql
+      - name: Run first Owner bootstrap privilege boundary smoke checks
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d nortago_test -v ON_ERROR_STOP=1 -f supabase/tests/nortago_first_owner_bootstrap_security_smoke.sql
       - name: Execute read-only release security audit SQL against disposable PostgreSQL
         env:
           PGPASSWORD: postgres
