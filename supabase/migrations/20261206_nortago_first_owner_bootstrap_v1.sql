@@ -2,6 +2,8 @@
 -- The allowlist entry is provisioned separately in staging and is never exposed in the repository.
 begin;
 
+alter table public.businesses add column if not exists name text;
+
 create table if not exists private.nortago_first_owner_allowlist (
   email text primary key,
   created_at timestamptz not null default now()
